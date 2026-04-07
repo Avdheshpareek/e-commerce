@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section>
+  <h1>Your Cart</h1>
+
+  {% if cart_items %}
+    <div class="cart-actions">
+      <form action="{{ url_for('update_cart') }}" method="post" class="cart-form" id="cart-form">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Price</th>
+              <th>Quantity</th>
+              <th>Total</th>
+              <th>Clear</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in cart_items %}
+              <tr data-price="{{ item.product.price|int }}">
+                <td>{{ item.product.name }}</td>
+                <td>&#8377;{{ item.product.price|int }}</td>
+                <td>
+                  <input
+                    type="number"
+                    name="qty_{{ item.product.id }}"
+                    min="0"
+                    value="{{ item.quantity }}"
+                    class="cart-quantity-input"
+                  >
+                </td>
+                <td class="line-total">&#8377;{{ item.line_total|int }}</td>
+                <td>
+                  <button
+                    type="submit"
+                    class="clear-item-btn"
+                    formaction="{{ url_for('remove_from_cart', product_id=item.product.id) }}"
+                    formmethod="post"
+                    formnovalidate
+                  >
+                    Clear
+                  </button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+
+        <p class="subtotal">Subtotal: <strong id="cart-subtotal">&#8377;{{ subtotal|int }}</strong></p>
+        <p id="cart-update-message" class="save-info-message" aria-live="polite" style="color: white; font-size: 20px;"><strong></strong></p>
+
+        <div class="delivery-details">
+          <h2>Delivery Details</h2>
+          {% if not current_user %}
+            <p class="save-info-message" style="color: #b91c1c;">
+              Please <a href="{{ url_for('login', next=url_for('cart')) }}">login</a> or <a href="{{ url_for('signup') }}">create an account</a> before saving delivery details or checking out.
+            </p>
+          {% endif %}
+          {% if not mongo_configured %}
+            <p class="save-info-message" style="color: #ffd7d7;">
+              MongoDB is not connected. Install `pymongo` and set `MONGODB_URI` before saving.
+            </p>
+          {% endif %}
+          <div class="delivery-grid">
+            <input type="text" name="full_name" placeholder="Full name" value="{{ current_user.name if current_user else '' }}" required>
+            <input type="tel" name="phone" placeholder="Phone number" required>
+            <input type="text" name="city" placeholder="City" required>
+            <input type="text" name="postal_code" placeholder="Pin code" required>
+          </div>
+          <textarea name="address" rows="3" placeholder="Full delivery address" required></textarea>
+          <fieldset class="payment-methods">
+            <legend>Payment Method</legend>
+            <label><input type="radio" name="payment_method" value="cash_on_delivery" required> Cash on Delivery</label>
+            <label><input type="radio" name="payment_method" value="online_payment"> Online Payment</label>
+            <label><input type="radio" name="payment_method" value="net_banking"> Net Banking</label>
+          </fieldset>
+          <div id="online-payment-options" class="payment-details" hidden>
+            <label for="online-payment-app" class="payment-details-label">Select Online Payment App</label>
+            <select id="online-payment-app" name="online_payment_app">
+              <option value="">Choose an app</option>
+              <option value="google_pay">Google Pay</option>
+              <option value="phonepe">PhonePe</option>
+              <option value="paytm">Paytm</option>
+              <option value="bhim_upi">BHIM UPI</option>
+            </select>
+          </div>
+          <div id="net-banking-fields" class="payment-details payment-grid" hidden>
+            <input type="text" name="bank_name" placeholder="Bank name">
+            <input type="text" name="account_holder_name" placeholder="Account holder name">
+            <input type="text" name="account_number" inputmode="numeric" placeholder="Account number">
+            <input type="text" name="ifsc_code" placeholder="IFSC code">
+          </div>
+          <button type="button" id="save-info-btn" {% if not current_user %}disabled{% endif %}>Save Information</button>
+          <p id="save-info-message" class="save-info-message" aria-live="polite"></p>
+        </div>
+
+        <div class="actions">
+          <button type="submit" name="action" value="checkout" {% if not current_user %}disabled{% endif %}>Checkout</button>
+          <button type="submit" class="clear-cart-btn" formaction="{{ url_for('clear_cart') }}" formmethod="post" formnovalidate>Clear Cart</button>
+          <a href="{{ url_for('home') }}" class="cart-link" style="color: black; background-color: white;">Continue shopping</a>
+        </div>
+      </form>
+    </div>
+
+    <script>
+      const cartForm = document.getElementById("cart-form");
+      const subtotalElement = document.getElementById("cart-subtotal");
+      const cartUpdateMessage = document.getElementById("cart-update-message");
+      const cartCountElement = document.getElementById("cart-count");
+      const saveInfoBtn = document.getElementById("save-info-btn");
+      const saveInfoMessage = document.getElementById("save-info-message");
+      const paymentMethodInputs = Array.from(cartForm.querySelectorAll('input[name="payment_method"]'));
+      const onlinePaymentOptions = document.getElementById("online-payment-options");
+      const netBankingFields = document.getElementById("net-banking-fields");
+      const onlinePaymentApp = document.getElementById("online-payment-app");
+      const netBankingInputs = Array.from(netBankingFields.querySelectorAll("input"));
+      let cartUpdateTimeout;
+      let latestRequestId = 0;
+
+      function getQuantityInputs() {
+        return Array.from(cartForm.querySelectorAll(".cart-quantity-input"));
+      }
+
+      function formatCurrency(value) {
+        return `\u20B9${Math.round(value)}`;
+      }
+
+      function updatePaymentFields() {
+        const selectedPaymentMethod = cartForm.querySelector('input[name="payment_method"]:checked');
+        const paymentMethodValue = selectedPaymentMethod ? selectedPaymentMethod.value : "";
+
+        const showOnlinePayment = paymentMethodValue === "online_payment";
+        const showNetBanking = paymentMethodValue === "net_banking";
+
+        onlinePaymentOptions.hidden = !showOnlinePayment;
+        netBankingFields.hidden = !showNetBanking;
+
+        onlinePaymentApp.required = showOnlinePayment;
+        if (!showOnlinePayment) {
+          onlinePaymentApp.value = "";
+        }
+
+        netBankingInputs.forEach(function (input) {
+          input.required = showNetBanking;
+
+          if (!showNetBanking) {
+            input.value = "";
+          }
+        });
+      }
+
+      function updateCartTotals() {
+        let subtotal = 0;
+
+        getQuantityInputs().forEach(function (input) {
+          const row = input.closest("tr");
+          const price = Number(row.dataset.price);
+          const quantity = Math.max(0, Number(input.value) || 0);
+          const lineTotal = price * quantity;
+          const lineTotalElement = row.querySelector(".line-total");
+
+          lineTotalElement.textContent = formatCurrency(lineTotal);
+          subtotal += lineTotal;
+        });
+
+        subtotalElement.textContent = formatCurrency(subtotal);
+      }
+
+      function syncCart() {
+        const requestId = ++latestRequestId;
+        cartUpdateMessage.textContent = "Updated cart";
+
+        const cartData = new FormData();
+
+        getQuantityInputs().forEach(function (input) {
+          cartData.append(input.name, input.value);
+        });
+
+        fetch(cartForm.action, {
+          method: "POST",
+          body: cartData,
+          headers: {
+            "X-Requested-With": "XMLHttpRequest",
+          },
+        })
+          .then(function (response) {
+            return response.json();
+          })
+          .then(function (data) {
+            if (requestId !== latestRequestId) {
+              return;
+            }
+
+            if (!data.success) {
+              throw new Error("Cart update failed");
+            }
+
+            subtotalElement.textContent = formatCurrency(Number(data.subtotal));
+
+            data.cart_items.forEach(function (item) {
+              const input = cartForm.querySelector(`[name="qty_${item.product_id}"]`);
+
+              if (!input) {
+                return;
+              }
+
+              input.value = item.quantity;
+
+              const row = input.closest("tr");
+              const lineTotalElement = row.querySelector(".line-total");
+              lineTotalElement.textContent = formatCurrency(Number(item.line_total));
+
+              if (item.quantity === 0) {
+                row.remove();
+              }
+            });
+
+            if (cartCountElement) {
+              cartCountElement.textContent = data.cart_count;
+            }
+
+            cartUpdateMessage.textContent = "Cart updated.";
+
+            if (!cartForm.querySelector(".cart-quantity-input")) {
+              window.location.reload();
+            }
+          })
+          .catch(function () {
+            if (requestId === latestRequestId) {
+              //cartUpdateMessage.textContent = "Couldn't update the cart. Please try again.";
+            }
+          });
+      }
+
+      getQuantityInputs().forEach(function (input) {
+        input.addEventListener("input", function () {
+          updateCartTotals();
+          cartUpdateMessage.textContent = "Saving changes...";
+          clearTimeout(cartUpdateTimeout);
+          cartUpdateTimeout = window.setTimeout(syncCart, 500);
+        });
+      });
+
+      saveInfoBtn.addEventListener("click", function () {
+        if (!cartForm.reportValidity()) {
+          return;
+        }
+
+        saveInfoMessage.textContent = "Saving delivery details...";
+
+        fetch("{{ url_for('save_delivery_info') }}", {
+          method: "POST",
+          body: new FormData(cartForm),
+          headers: {
+            "X-Requested-With": "XMLHttpRequest",
+          },
+        })
+          .then(function (response) {
+            return response.json();
+          })
+          .then(function (data) {
+            if (!data.success) {
+              throw new Error(data.message || "Save failed");
+            }
+
+            saveInfoMessage.textContent = data.message;
+          })
+          .catch(function (error) {
+            saveInfoMessage.textContent = error.message || "Could not save delivery details.";
+          });
+      });
+
+      paymentMethodInputs.forEach(function (input) {
+        input.addEventListener("change", updatePaymentFields);
+      });
+
+      updatePaymentFields();
+      updateCartTotals();
+    </script>
+  {% else %}
+    <div class="empty-cart">
+      <p class="empty-cart-message"><i>Your cart is empty.</i></p>
+      <a href="{{ url_for('home') }}" class="empty-cart-link" style="color: black;">Continue shopping</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Python Web Shop</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <header class="header">
+      <div class="category-bar">
+
+  <a href="{{ url_for('home') }}">All</a>
+
+  <a href="{{ url_for('category', name='clothes') }}">
+    Clothes
+  </a>
+
+  <a href="{{ url_for('category', name='shoes') }}">
+    Shoes
+  </a>
+
+  <a href="{{ url_for('category', name='electronics') }}">
+    Electronics
+  </a>
+
+  <a href="{{ url_for('category', name='books') }}">
+    Books
+  </a>
+
+  <a href="{{ url_for('category', name='accessories') }}">
+    Accessories
+  </a>
+
+</div>
+      <div class="container nav">
+        <a href="{{ url_for('home') }}" class="brand"><i>Python Web Shop</i></a>
+        <div class="nav-links">
+          {% if current_user %}
+            <span class="user-greeting">Hi, {{ current_user.name }}</span>
+            <a href="{{ url_for('cart') }}" class="cart-link">Cart (<span id="cart-count">{{ cart_count }}</span>)</a>
+            <form action="{{ url_for('logout') }}" method="post" class="inline-form">
+              <button type="submit" class="cart-link auth-link-button">Logout</button>
+            </form>
+          {% else %}
+            <a href="{{ url_for('login') }}" class="cart-link">Login</a>
+            <a href="{{ url_for('signup') }}" class="cart-link">Sign Up</a>
+            <a href="{{ url_for('cart') }}" class="cart-link">Cart (<span id="cart-count">{{ cart_count }}</span>)</a>
+          {% endif %}
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash-message flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+  </body>
+</html>

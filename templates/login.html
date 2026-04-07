@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="auth-section">
+  <div class="auth-card">
+    <h1>Login</h1>
+    <p class="auth-text">Sign in to continue with your cart and checkout.</p>
+    <form action="{{ url_for('login') }}" method="post" class="auth-form">
+      <input type="hidden" name="next" value="{{ next_page }}">
+      <input type="email" name="email" placeholder="Email address" value="{{ form_data.get('email', '') }}" required>
+      <input type="password" name="password" placeholder="Password" required>
+      <button type="submit">Login</button>
+    </form>
+    <p class="auth-text">Don't have an account? <a href="{{ url_for('signup') }}">Create one</a></p>
+  </div>
+</section>
+{% endblock %}

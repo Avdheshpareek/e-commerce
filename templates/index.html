@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section>
+  <h1>Starter E-commerce Website</h1>
+  <p style="text-align: center; font-size: 50px;"><i>Browse products and add them to your cart.</i></p>
+
+  <div class="product-grid">
+    {% for product in products %}
+      <article class="card">
+        <img src="{{ product.image }}" alt="{{ product.name }}" style="width:100%; border-radius:8px; margin-bottom:1rem;">
+        <h2>{{ product.name }}</h2>
+        <p class="price">&#8377;{{ product.price|int }}</p>
+        <p>{{ product.description }}</p>
+        <form action="{{ url_for('add_to_cart') }}" method="post" class="add-form">
+          <input type="hidden" name="product_id" value="{{ product.id }}">
+          <label>
+            Qty
+            <input type="number" name="quantity" min="1" value="1">
+          </label>
+          <button type="submit">Add to cart</button>
+        </form>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
